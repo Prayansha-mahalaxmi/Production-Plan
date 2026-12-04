@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Production Planner — Raw Material Stock &amp; Runway</title>
+    <meta
+      name="description"
+      content="Log production batches and track raw material stock, average daily usage, days remaining and estimated stockout dates."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    />
+    <style>
+      :root {
+        --radius: 0.625rem;
+        --background: oklch(0.968 0.006 240);
+        --foreground: oklch(0.235 0.028 250);
+        --primary: oklch(0.44 0.093 216);
+        --primary-foreground: oklch(0.985 0.005 240);
+        --secondary: oklch(0.925 0.012 240);
+        --secondary-foreground: oklch(0.31 0.03 250);
+        --muted-foreground: oklch(0.52 0.022 250);
+        --destructive: oklch(0.55 0.2 26);
+        --success: oklch(0.55 0.12 158);
+        --warning: oklch(0.74 0.16 68);
+        --border: oklch(0.885 0.012 240);
+        --input: oklch(0.885 0.012 240);
+        --surface-panel: oklch(0.995 0.002 240);
+        --gradient-header: linear-gradient(
+          120deg,
+          oklch(0.31 0.055 232) 0%,
+          oklch(0.4 0.085 216) 55%,
+          oklch(0.46 0.075 200) 100%
+        );
+        --shadow-panel: 0 1px 2px oklch(0.235 0.028 250 / 0.06),
+          0 12px 28px -18px oklch(0.235 0.028 250 / 0.35);
+        --shadow-raised: 0 18px 40px -24px oklch(0.235 0.028 250 / 0.45);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: "Barlow", ui-sans-serif, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      h1,
+      h2,
+      h3 {
+        font-family: "Archivo", ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: -0.01em;
+        margin: 0;
+      }
+
+      .tabular {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .header {
+        background-image: var(--gradient-header);
+        color: var(--primary-foreground);
+        padding: 2.5rem 1.25rem;
+      }
+
+      .header-inner {
+        max-width: 80rem;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1.25rem;
+      }
+
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.22em;
+        opacity: 0.75;
+      }
+
+      .header h1 {
+        margin-top: 0.5rem;
+        font-size: 2rem;
+        font-weight: 700;
+      }
+
+      .header p.lead {
+        margin: 0.5rem 0 0;
+        max-width: 42rem;
+        font-size: 0.875rem;
+        opacity: 0.85;
+      }
+
+      .wrap {
+        max-width: 80rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 3rem;
+        display: grid;
+        gap: 1.5rem;
+      }
+
+      .panel {
+        background: var(--surface-panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-panel);
+        overflow: hidden;
+      }
+
+      .panel-head {
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+
+      .panel-head h2 {
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+
+      .panel-head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+
+      .cards {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      @media (max-width: 900px) {
+        .cards {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 520px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        padding: 1rem;
+      }
+
+      .card-label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted-foreground);
+      }
+
+      .chip {
+        display: flex;
+        width: 1.75rem;
+        height: 1.75rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.375rem;
+        background: oklch(0.44 0.093 216 / 0.1);
+        color: var(--primary);
+      }
+
+      .chip.alert {
+        background: oklch(0.55 0.2 26 / 0.12);
+        color: var(--destructive);
+      }
+
+      .card-value {
+        font-family: "Archivo", ui-sans-serif, system-ui, sans-serif;
+        margin: 0.75rem 0 0;
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+
+      .card-hint {
+        margin: 0.25rem 0 0;
+        font-size: 0.75rem;
+        color: var(--muted-foreground);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+
+      thead tr {
+        background: oklch(0.925 0.012 240 / 0.6);
+      }
+
+      th {
+        text-align: left;
+        padding: 0.625rem 0.75rem;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+
+      td {
+        padding: 0.5rem 0.75rem;
+        border-top: 1px solid var(--border);
+        white-space: nowrap;
+      }
+
+      tbody tr:hover {
+        background: oklch(0.925 0.012 240 / 0.4);
+      }
+
+      .name {
+        font-family: "Archivo", ui-sans-serif, system-ui, sans-serif;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+
+      .muted {
+        color: var(--muted-foreground);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        border-radius: 999px;
+        padding: 0.125rem 0.625rem;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .badge.ok {
+        background: oklch(0.55 0.12 158 / 0.12);
+        color: oklch(0.42 0.12 158);
+      }
+
+      .badge.low {
+        background: oklch(0.74 0.16 68 / 0.18);
+        color: oklch(0.45 0.13 62);
+      }
+
+      .badge.shortage {
+        background: oklch(0.55 0.2 26 / 0.12);
+        color: var(--destructive);
+      }
+
+      .badge.nodata {
+        background: var(--secondary);
+        color: var(--muted-foreground);
+      }
+
+      input,
+      select {
+        font: inherit;
+        height: 2.25rem;
+        padding: 0 0.625rem;
+        border: 1px solid var(--input);
+        border-radius: calc(var(--radius) - 4px);
+        background: white;
+        color: var(--foreground);
+        width: 100%;
+      }
+
+      input.small {
+        height: 2rem;
+        width: 6rem;
+      }
+
+      input:focus-visible,
+      select:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 1px solid transparent;
+        border-radius: calc(var(--radius) - 4px);
+        padding: 0 0.875rem;
+        height: 2.25rem;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        transition: background-color 0.15s, color 0.15s;
+      }
+
+      .btn-primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+
+      .btn-primary:hover {
+        background: oklch(0.44 0.093 216 / 0.9);
+      }
+
+      .btn-secondary {
+        background: white;
+        color: var(--foreground);
+        border-color: var(--border);
+        box-shadow: var(--shadow-raised);
+      }
+
+      .btn-secondary:hover {
+        background: var(--secondary);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        color: var(--muted-foreground);
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .btn-ghost:hover {
+        color: var(--destructive);
+      }
+
+      .btn-icon {
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .form-grid {
+        display: grid;
+        gap: 0.75rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        align-items: end;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+        background: oklch(0.925 0.012 240 / 0.4);
+      }
+
+      @media (max-width: 900px) {
+        .form-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .field label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted-foreground);
+        margin-bottom: 0.25rem;
+      }
+
+      .multi {
+        position: relative;
+      }
+
+      .multi-trigger {
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0 0.625rem;
+        border-color: var(--input);
+        background: white;
+        color: var(--foreground);
+        font-weight: 400;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .multi-trigger .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .multi-trigger .caret {
+        font-size: 11px;
+        color: var(--muted-foreground);
+      }
+
+      .multi-panel {
+        position: absolute;
+        z-index: 30;
+        top: calc(100% + 4px);
+        left: 0;
+        min-width: 100%;
+        max-height: 15rem;
+        overflow: auto;
+        padding: 0.25rem;
+        border: 1px solid var(--border);
+        border-radius: calc(var(--radius) - 2px);
+        background: white;
+        box-shadow: 0 12px 28px oklch(0.2 0.02 240 / 0.18);
+      }
+
+      .multi-option {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.375rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        font-size: 0.875rem;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .multi-option:hover {
+        background: oklch(0.925 0.012 240 / 0.7);
+      }
+
+      .multi-option input {
+        width: auto;
+        height: auto;
+        padding: 0;
+        accent-color: var(--primary);
+      }
+
+      .qty-block {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.5rem;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+      }
+
+      .qty-block[hidden] {
+        display: none;
+      }
+
+      .qty-item label {
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .multi-empty {
+        padding: 0.5rem;
+        font-size: 0.8125rem;
+        color: var(--muted-foreground);
+      }
+
+      .add-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 0.5rem;
+      }
+
+      .add-row .field {
+        width: 7rem;
+      }
+
+      .scroll {
+        max-height: 26rem;
+        overflow: auto;
+      }
+
+      .empty {
+        padding: 2.5rem;
+        text-align: center;
+        color: var(--muted-foreground);
+      }
+
+      .steps {
+        padding: 1.25rem;
+      }
+
+      .steps h2 {
+        font-size: 1rem;
+        font-weight: 600;
+      }
+
+      .steps ol {
+        margin: 0.75rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.5rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        font-size: 0.875rem;
+        color: var(--muted-foreground);
+      }
+
+      @media (max-width: 700px) {
+        .steps ol {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .steps li {
+        display: flex;
+        gap: 0.625rem;
+      }
+
+      .steps .num {
+        margin-top: 0.125rem;
+        display: flex;
+        width: 1.25rem;
+        height: 1.25rem;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        background: var(--secondary);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--secondary-foreground);
+      }
+
+      .toasts {
+        position: fixed;
+        bottom: 1rem;
+        right: 1rem;
+        display: grid;
+        gap: 0.5rem;
+        z-index: 50;
+      }
+
+      .toast {
+        background: var(--foreground);
+        color: var(--primary-foreground);
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.625rem 0.875rem;
+        font-size: 0.875rem;
+        box-shadow: var(--shadow-raised);
+        animation: rise 0.18s ease-out;
+      }
+
+      .toast.error {
+        background: var(--destructive);
+      }
+
+      @keyframes rise {
+        from {
+          transform: translateY(6px);
+          opacity: 0;
+        }
+      }
+
+      .note {
+        font-size: 0.75rem;
+        color: var(--muted-foreground);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="header-inner">
+        <div>
+          <p class="eyebrow">Production plan</p>
+          <h1>Raw Material Stock &amp; Runway</h1>
+          <p class="lead">
+            Connected to your Google Sheet. Raw materials come from the "Raw Material" tab,
+            products from the "Products" tab, and every batch you log is saved to the
+            "data" tab.
+          </p>
+        </div>
+        <a
+          class="btn-secondary"
+          id="export-link"
+          href="#"
+          target="_blank"
+          rel="noopener"
+          style="
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            height: 2.25rem;
+            padding: 0 0.875rem;
+            border-radius: calc(var(--radius) - 4px);
+            font-weight: 500;
+          "
+          >Open Google Sheet</a
+        >
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="cards" id="cards"></section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Raw material stock &amp; runway</h2>
+            <p>
+              Opening stock is the only input — everything else is calculated from the
+              production log.
+            </p>
+          </div>
+          <div class="add-row">
+            <div class="field">
+              <label for="new-material">Material</label>
+              <input id="new-material" placeholder="E" />
+            </div>
+            <div class="field">
+              <label for="new-stock">Opening</label>
+              <input id="new-stock" type="number" placeholder="0" />
+            </div>
+            <button class="btn-primary" id="add-material">Add</button>
+          </div>
+        </div>
+        <div style="overflow-x: auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Raw material</th>
+                <th>Opening stock</th>
+                <th>Total used</th>
+                <th>Remaining</th>
+                <th>First used</th>
+                <th>Last used</th>
+                <th>Days tracked</th>
+                <th>Avg daily use</th>
+                <th>Days left</th>
+                <th>Est. stockout</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="stock-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Production log</h2>
+            <p>
+              Add one row every time you produce a batch. This is the only sheet you need
+              to keep updated.
+            </p>
+          </div>
+        </div>
+        <form class="form-grid" id="log-form">
+          <div class="field">
+            <label for="log-date">Date</label>
+            <input id="log-date" type="date" />
+          </div>
+          <div class="field">
+            <label for="log-product">Product</label>
+            <select id="log-product"><option value="">Select product</option></select>
+          </div>
+          <div class="field">
+            <label for="log-material">Raw material (one or more)</label>
+            <div class="multi">
+              <button
+                type="button"
+                class="multi-trigger"
+                id="log-material"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+              >
+                <span class="label" id="log-material-label">Select materials</span>
+                <span class="caret">&#9662;</span>
+              </button>
+              <div class="multi-panel" id="log-material-panel" hidden></div>
+            </div>
+          </div>
+          <button class="btn-primary" type="submit" id="log-submit">Log batch</button>
+          <div class="qty-block" id="log-qty-block" hidden></div>
+        </form>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Product</th>
+                <th>Raw material</th>
+                <th>Qty used</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel steps">
+        <h2>How this works</h2>
+        <ol id="steps"></ol>
+      </section>
+
+      <p class="note">
+        All data lives in your Google Sheet, so anything you log here appears in the
+        "data" tab, and edits you make in the sheet show up here after a refresh.
+      </p>
+    </main>
+
+    <div class="toasts" id="toasts"></div>
+
+    <script>
+      // 1) Paste your Apps Script Web app URL (ends with /exec)
+      const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmdnE2hw-J6b7HTzVm0SRWamm4uk4Dek42yjux0WC1EmAMkuz710drqJN0S3GIHcGl/exec";
+      // 2) Paste the normal link to your Google Sheet (optional, for the header button)
+      const SHEET_URL = "";
+
+      const DAY = 86400000;
+
+      const state = { materials: [], products: [], log: [], drafts: {}, selectedMaterials: [], materialQty: {} };
+
+      const el = (id) => document.getElementById(id);
+
+      function toast(message, isError) {
+        const box = document.createElement("div");
+        box.className = "toast" + (isError ? " error" : "");
+        box.textContent = message;
+        el("toasts").appendChild(box);
+        setTimeout(() => box.remove(), 3200);
+      }
+
+      async function callScript(method, body) {
+        if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_") === 0) {
+          throw new Error("Set SCRIPT_URL in the HTML file to your Apps Script web app URL");
+        }
+        const response = await fetch(SCRIPT_URL, {
+          method,
+          // text/plain avoids a CORS preflight, which Apps Script cannot answer
+          headers: method === "POST" ? { "Content-Type": "text/plain;charset=utf-8" } : undefined,
+          body: method === "POST" ? JSON.stringify(body) : undefined,
+          redirect: "follow",
+        });
+        if (!response.ok) throw new Error("Request failed (" + response.status + ")");
+        const result = await response.json();
+        if (!result.ok) throw new Error(result.error || "Google Sheet error");
+        return result.data || null;
+      }
+
+      function buildStockRows(materials, log) {
+        const today = new Date();
+        return materials.map((material) => {
+          const rows = log.filter((e) => e.raw_material === material.name);
+          const totalUsed = rows.reduce((sum, e) => sum + Number(e.qty_used || 0), 0);
+          const remaining = Number(material.opening_stock) - totalUsed;
+          const dates = rows.map((e) => e.entry_date).sort();
+          const firstUsed = dates[0] || null;
+          const lastUsed = dates[dates.length - 1] || null;
+
+          let daysTracked = null;
+          if (totalUsed !== 0 && firstUsed && lastUsed) {
+            daysTracked = Math.round((Date.parse(lastUsed) - Date.parse(firstUsed)) / DAY) + 1;
+          }
+
+          const avgDailyUsage =
+            totalUsed !== 0 && daysTracked ? totalUsed / daysTracked : null;
+          const daysRemaining = avgDailyUsage ? remaining / avgDailyUsage : null;
+          const stockoutDate =
+            daysRemaining === null
+              ? null
+              : new Date(today.getTime() + daysRemaining * DAY).toISOString().slice(0, 10);
+
+          let status = "OK";
+          if (remaining < 0) status = "Shortage";
+          else if (daysRemaining !== null && daysRemaining < 7) status = "Low";
+          else if (daysRemaining === null) status = "No data";
+
+          return {
+            id: material.id,
+            name: material.name,
+            openingStock: Number(material.opening_stock),
+            totalUsed,
+            remaining,
+            firstUsed,
+            lastUsed,
+            daysTracked,
+            avgDailyUsage,
+            daysRemaining,
+            stockoutDate,
+            status,
+          };
+        });
+      }
+
+      function formatNumber(value, digits) {
+        if (value === null || value === undefined || Number.isNaN(value)) return "—";
+        return Number.isInteger(value) ? String(value) : value.toFixed(digits || 1);
+      }
+
+      function formatDate(value) {
+        if (!value) return "—";
+        return new Date(value + "T00:00:00").toLocaleDateString(undefined, {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+      }
+
+      function escapeHtml(text) {
+        return String(text).replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        );
+      }
+
+      function renderCards(rows) {
+        const atRisk = rows.filter((r) => r.status === "Low" || r.status === "Shortage");
+        const soonest = rows
+          .filter((r) => r.daysRemaining !== null)
+          .sort((a, b) => (a.daysRemaining || 0) - (b.daysRemaining || 0))[0];
+        const totalRemaining = rows.reduce((s, r) => s + r.remaining, 0);
+        const totalUsage = rows.reduce((s, r) => s + (r.avgDailyUsage || 0), 0);
+
+        const cards = [
+          {
+            label: "Materials tracked",
+            value: String(rows.length),
+            hint: formatNumber(totalRemaining) + " units remaining in total",
+          },
+          {
+            label: "Avg daily usage",
+            value: formatNumber(totalUsage, 2),
+            hint: "Across all raw materials",
+          },
+          {
+            label: "Needs attention",
+            value: String(atRisk.length),
+            hint: atRisk.length ? atRisk.map((r) => r.name).join(", ") : "All materials OK",
+            alert: atRisk.length > 0,
+          },
+          {
+            label: "Next stockout",
+            value: soonest ? soonest.name : "—",
+            hint: soonest
+              ? formatNumber(soonest.daysRemaining) + " days · " + formatDate(soonest.stockoutDate)
+              : "Log production to forecast",
+          },
+        ];
+
+        el("cards").innerHTML = cards
+          .map(
+            (card) =>
+              '<div class="panel card"><div class="card-label"><span class="chip' +
+              (card.alert ? " alert" : "") +
+              '">&#9679;</span>' +
+              escapeHtml(card.label) +
+              '</div><p class="card-value">' +
+              escapeHtml(card.value) +
+              '</p><p class="card-hint">' +
+              escapeHtml(card.hint) +
+              "</p></div>",
+          )
+          .join("");
+      }
+
+      function renderStock(rows) {
+        if (!rows.length) {
+          el("stock-body").innerHTML =
+            '<tr><td colspan="12" class="empty">No raw materials yet — add one above to start tracking.</td></tr>';
+          return;
+        }
+        el("stock-body").innerHTML = rows
+          .map((row) => {
+            const draft = state.drafts[row.name];
+            const badge =
+              row.status === "OK"
+                ? "ok"
+                : row.status === "Low"
+                  ? "low"
+                  : row.status === "Shortage"
+                    ? "shortage"
+                    : "nodata";
+            return (
+              "<tr>" +
+              '<td class="name">' +
+              escapeHtml(row.name) +
+              "</td>" +
+              "<td><div style=\"display:flex;align-items:center;gap:.375rem\">" +
+              '<input class="small tabular" type="number" data-stock="' +
+              escapeHtml(row.name) +
+              '" value="' +
+              (draft !== undefined ? escapeHtml(draft) : row.openingStock) +
+              '" />' +
+              (draft !== undefined
+                ? '<button class="btn-secondary btn-icon" data-save="' +
+                  escapeHtml(row.name) +
+                  '" title="Save opening stock">&#10003;</button>'
+                : "") +
+              "</div></td>" +
+              '<td class="tabular">' +
+              formatNumber(row.totalUsed) +
+              "</td>" +
+              '<td class="tabular" style="font-weight:600">' +
+              formatNumber(row.remaining) +
+              "</td>" +
+              '<td class="muted">' +
+              formatDate(row.firstUsed) +
+              "</td>" +
+              '<td class="muted">' +
+              formatDate(row.lastUsed) +
+              "</td>" +
+              '<td class="tabular">' +
+              formatNumber(row.daysTracked) +
+              "</td>" +
+              '<td class="tabular">' +
+              formatNumber(row.avgDailyUsage, 2) +
+              "</td>" +
+              '<td class="tabular">' +
+              formatNumber(row.daysRemaining) +
+              "</td>" +
+              "<td>" +
+              formatDate(row.stockoutDate) +
+              "</td>" +
+              '<td><span class="badge ' +
+              badge +
+              '">' +
+              escapeHtml(row.status) +
+              "</span></td>" +
+              '<td><button class="btn-ghost" data-del-material="' +
+              row.id +
+              '" title="Remove material">&#128465;</button></td>' +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      function renderLog() {
+        if (!state.log.length) {
+          el("log-body").innerHTML =
+            '<tr><td colspan="5" class="empty">No production logged yet.</td></tr>';
+          return;
+        }
+        el("log-body").innerHTML = state.log
+          .map(
+            (entry) =>
+              "<tr>" +
+              "<td>" +
+              formatDate(entry.entry_date) +
+              "</td>" +
+              '<td style="font-weight:500">' +
+              escapeHtml(entry.product) +
+              "</td>" +
+              "<td>" +
+              escapeHtml(entry.raw_material) +
+              "</td>" +
+              '<td class="tabular">' +
+              escapeHtml(entry.qty_used) +
+              "</td>" +
+              '<td><button class="btn-ghost" data-del-log="' +
+              entry.id +
+              '" title="Delete entry">&#128465;</button></td>' +
+              "</tr>",
+          )
+          .join("");
+      }
+
+      function renderProductOptions() {
+        const select = el("log-product");
+        const current = select.value;
+        select.innerHTML =
+          '<option value="">Select product</option>' +
+          state.products
+            .map((p) => '<option value="' + escapeHtml(p) + '">' + escapeHtml(p) + "</option>")
+            .join("");
+        select.value = state.products.includes(current) ? current : "";
+      }
+
+      function renderMaterialOptions() {
+        const panel = el("log-material-panel");
+        panel.innerHTML = state.materials.length
+          ? state.materials
+              .map(
+                (m) =>
+                  '<label class="multi-option"><input type="checkbox" data-material-option value="' +
+                  escapeHtml(m.name) +
+                  '"' +
+                  (state.selectedMaterials.includes(m.name) ? " checked" : "") +
+                  "/>" +
+                  escapeHtml(m.name) +
+                  "</label>",
+              )
+              .join("")
+          : '<div class="multi-empty">Add a raw material first.</div>';
+        renderMaterialLabel();
+      }
+
+      function renderMaterialLabel() {
+        el("log-material-label").textContent = state.selectedMaterials.length
+          ? state.selectedMaterials.join(", ")
+          : "Select materials";
+        renderQtyInputs();
+      }
+
+      function renderQtyInputs() {
+        const block = el("log-qty-block");
+        block.hidden = state.selectedMaterials.length === 0;
+        block.innerHTML = state.selectedMaterials
+          .map(
+            (name) =>
+              '<div class="field qty-item"><label title="' +
+              escapeHtml(name) +
+              '">Qty of ' +
+              escapeHtml(name) +
+              '</label><input type="number" step="any" min="0" placeholder="0" data-qty-for="' +
+              escapeHtml(name) +
+              '" value="' +
+              escapeHtml(state.materialQty[name] === undefined ? "" : state.materialQty[name]) +
+              '" /></div>',
+          )
+          .join("");
+      }
+
+      el("log-qty-block").addEventListener("input", (event) => {
+        const name = event.target.getAttribute("data-qty-for");
+        if (name === null) return;
+        state.materialQty[name] = event.target.value;
+      });
+
+      function openMaterialPanel() {
+        el("log-material-panel").hidden = false;
+        el("log-material").setAttribute("aria-expanded", "true");
+      }
+
+      function closeMaterialPanel() {
+        el("log-material-panel").hidden = true;
+        el("log-material").setAttribute("aria-expanded", "false");
+      }
+
+      el("log-material").addEventListener("click", () => {
+        if (el("log-material-panel").hidden) openMaterialPanel();
+        else closeMaterialPanel();
+      });
+
+      el("log-material-panel").addEventListener("change", (event) => {
+        const box = event.target;
+        if (!box.hasAttribute("data-material-option")) return;
+        const name = box.value;
+        state.selectedMaterials = box.checked
+          ? Array.from(new Set([].concat(state.selectedMaterials, [name])))
+          : state.selectedMaterials.filter((item) => item !== name);
+        renderMaterialLabel();
+      });
+
+      document.addEventListener("click", (event) => {
+        if (el("log-material-panel").hidden) return;
+        if (event.target.closest(".multi")) return;
+        closeMaterialPanel();
+      });
+
+      function render() {
+        const rows = buildStockRows(state.materials, state.log);
+        renderCards(rows);
+        renderStock(rows);
+        renderMaterialOptions();
+        renderProductOptions();
+        renderLog();
+      }
+
+      async function load() {
+        try {
+          const data = await callScript("GET");
+          state.materials = data.materials || [];
+          state.products = data.products || [];
+          state.log = (data.log || []).map((row) => ({ ...row, qty_used: Number(row.qty_used) }));
+          render();
+        } catch (error) {
+          toast(error.message, true);
+        }
+      }
+
+      async function saveStock(name, stock) {
+        try {
+          await callScript("POST", { action: "saveMaterial", name, opening_stock: stock });
+          delete state.drafts[name];
+          toast("Opening stock saved for " + name);
+          await load();
+        } catch (error) {
+          toast(error.message, true);
+        }
+      }
+
+      el("stock-body").addEventListener("input", (event) => {
+        const name = event.target.getAttribute("data-stock");
+        if (!name) return;
+        state.drafts[name] = event.target.value;
+        renderStock(buildStockRows(state.materials, state.log));
+      });
+
+      el("stock-body").addEventListener("click", async (event) => {
+        const saveName = event.target.getAttribute("data-save");
+        if (saveName) {
+          await saveStock(saveName, Number(state.drafts[saveName]) || 0);
+          return;
+        }
+        const delId = event.target.getAttribute("data-del-material");
+        if (delId) {
+          try {
+            await callScript("POST", { action: "deleteMaterial", name: delId });
+            toast("Raw material removed");
+            await load();
+          } catch (error) {
+            toast(error.message, true);
+          }
+        }
+      });
+
+      el("add-material").addEventListener("click", () => {
+        const name = el("new-material").value.trim();
+        if (!name) {
+          toast("Enter a raw material name", true);
+          return;
+        }
+        saveStock(name, Number(el("new-stock").value) || 0);
+        el("new-material").value = "";
+        el("new-stock").value = "";
+      });
+
+      el("log-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const date = el("log-date").value;
+        const product = el("log-product").value.trim();
+        const materials = state.selectedMaterials.slice();
+        if (!date || !product || materials.length === 0) {
+          toast("Fill in date, product and at least one raw material", true);
+          return;
+        }
+        const missing = materials.filter((name) => {
+          const v = state.materialQty[name];
+          return v === undefined || v === "" || Number(v) < 0 || isNaN(Number(v));
+        });
+        if (missing.length) {
+          toast("Enter qty used for: " + missing.join(", "), true);
+          return;
+        }
+        const rows = materials.map((name) => ({
+          entry_date: date,
+          product,
+          raw_material: name,
+          qty_used: Number(state.materialQty[name]),
+        }));
+        const submit = el("log-submit");
+        submit.disabled = true;
+        submit.textContent = "Saving…";
+        try {
+          await callScript("POST", { action: "addLog", rows });
+          el("log-product").value = "";
+          state.materialQty = {};
+          renderQtyInputs();
+          toast(
+            rows.length === 1
+              ? "Production entry logged"
+              : rows.length + " production entries logged",
+          );
+          await load();
+        } catch (error) {
+          toast(error.message, true);
+        } finally {
+          submit.disabled = false;
+          submit.textContent = "Log batch";
+        }
+      });
+
+      el("log-body").addEventListener("click", async (event) => {
+        const id = event.target.getAttribute("data-del-log");
+        if (!id) return;
+        try {
+          await callScript("POST", { action: "deleteLog", id });
+          toast("Entry deleted");
+          await load();
+        } catch (error) {
+          toast(error.message, true);
+        }
+      });
+
+      const STEPS = [
+        "Raw materials and opening stock are read from the \"Raw Material\" tab; products from the \"Products\" tab.",
+        "Log every batch: pick a product, one or more raw materials, and the qty used. It is saved to the \"data\" tab.",
+        "Total used and remaining stock add up every log entry for that material.",
+        "Avg daily usage = total used ÷ days between first and last logged use.",
+        "Days remaining = remaining stock ÷ avg daily usage — a live runway estimate.",
+        "Est. stockout date = today + days remaining, as a calendar date.",
+        "Status flags Shortage (already negative), Low (under 7 days) or No data.",
+        "The more you log, the more accurate the average and the forecast becomes.",
+      ];
+
+      el("steps").innerHTML = STEPS.map(
+        (step, index) =>
+          "<li><span class=\"num\">" + (index + 1) + "</span>" + escapeHtml(step) + "</li>",
+      ).join("");
+
+      el("log-date").value = new Date().toISOString().slice(0, 10);
+      if (SHEET_URL) el("export-link").href = SHEET_URL;
+      else el("export-link").style.display = "none";
+      load();
+    </script>
+  </body>
+</html>
